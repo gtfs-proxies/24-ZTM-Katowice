@@ -1,2 +1,0 @@
-feed/stop_times.txt filter=lfs diff=lfs merge=lfs -text
-feed/shapes.txt filter=lfs diff=lfs merge=lfs -text

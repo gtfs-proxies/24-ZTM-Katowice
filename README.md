@@ -1,8 +1,12 @@
 # ZTM Katowice GTFS proxy
 
 Downloads complementary GZM/ZTM schedules, merges them with a cached master,
-normalizes the feed, and publishes versioned GitHub releases. The generated
-`feed/` is tracked; `shapes.txt` and `stop_times.txt` use Git LFS.
+normalizes the feed, and publishes versioned GitHub releases.
+
+[Download the latest GTFS ZIP](https://github.com/gtfs-proxies/24-ZTM-Katowice/releases/latest/download/24-ZTM-Katowice.zip)
+or browse [versioned releases](https://github.com/gtfs-proxies/24-ZTM-Katowice/releases).
+Raw `feed/` files are no longer tracked on `main`; use the release asset, not
+the repository source archive. Older commits, tags, and release assets are unchanged.
 
 ## Pipeline
 
@@ -20,7 +24,9 @@ normalizes the feed, and publishes versioned GitHub releases. The generated
 4. Cache the merged master; run `gtfstidy` into `tidied.zip`; extract into `feed/`.
 5. Clean whitespace, normalize routes, clear detected overlapping blocks, round
    geometry/distances, and derive service dates. Generate feed metadata.
-6. Commit generated changes, tag the version, and publish `24-ZTM-Katowice.zip`.
+6. Package `feed/` into `24-ZTM-Katowice.zip`, check the archive, and publish it
+   with a version tag pointing to the source commit used for the build. The
+   workflow does not commit generated data or use Git LFS.
 
 Calendar ranges are unioned because archives cover different periods and reuse
 service IDs. Trip timelines and shapes are replaced as whole groups by priority.
@@ -31,9 +37,10 @@ step; running it after merging would duplicate retention work.
 ## Development
 
 Use Linux, Python 3.14, Bash, and Git for the offline tests. The publishing
-pipeline additionally needs Git LFS, curl, jq, wget, zip/unzip, Go, and `gtfstidy`;
-the workflow records its current install commands. `home-pl.pem` is the CA bundle
-used for upstream HTTPS requests.
+pipeline additionally needs curl, jq, wget, zip/unzip, Go, `gtfstidy`, and the
+GitHub CLI (`gh`, preinstalled on the GitHub-hosted runner). The workflow records
+its current install commands. `home-pl.pem` is the CA bundle used for upstream
+HTTPS requests.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 TMPDIR=/tmp python3 -B -m unittest discover -s tests -v

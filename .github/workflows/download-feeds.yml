@@ -19,20 +19,15 @@ concurrency:
 jobs:
   download:
     permissions:
-      # Give the default GITHUB_TOKEN write permission to commit and push the
-      # added or changed files to the repository.
+      # Required to publish GitHub releases and their version tags.
       contents: write
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
           fetch-depth: 1
-          lfs: true
-
-      - name: Set up Git LFS
-        run: git lfs install --local
+          lfs: false
 
       - name: Calculate version
         id: version
@@ -114,7 +109,12 @@ jobs:
         run: gtfstidy -WSCRmTcsODI --keep-service-ids --remeasure-stop-times -o /tmp/${{ env.FEED_NAME }}/tidied.zip /tmp/${{ env.FEED_NAME }}/output.zip
 
       - name: Unzip GTFS feeds
-        run: bash unzip.sh
+        run: |
+          if [[ -e feed || -L feed ]]; then
+            echo "::error::Expected a clean checkout without a feed directory"
+            exit 1
+          fi
+          bash unzip.sh
 
       - name: Clean feed
         run: python3 clean-feed.py
@@ -147,32 +147,21 @@ jobs:
           GTFS Proxies,https://github.com/gtfs-proxies,0,0,0
           EOF
 
-      - uses: stefanzweifel/git-auto-commit-action@v5
-        id: auto-commit-action
-        with:
-          commit_message: Add new feeds (${{ steps.version.outputs.VERSION }})
-          file_pattern: "feed/ .gitattributes"
-          branch: main
-
-      - name: Tag release
-        if: steps.auto-commit-action.outputs.changes_detected == 'true'
-        continue-on-error: true
-        run: |
-          git tag ${{ steps.version.outputs.VERSION }}
-          git push origin ${{ steps.version.outputs.VERSION }}
-
       - name: Zip GTFS feeds
-        if: steps.auto-commit-action.outputs.changes_detected == 'true'
         id: zip
-        run: zip -oj9 ${{ env.FEED_NAME }}.zip feed/*
+        run: |
+          RELEASE_DIR=$(mktemp -d "/tmp/$FEED_NAME/release.XXXXXX")
+          ARCHIVE="$RELEASE_DIR/$FEED_NAME.zip"
+          zip -oj9 "$ARCHIVE" feed/*
+          unzip -tq "$ARCHIVE"
+          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
 
-      - name: Create Release with Asset
-        if: steps.auto-commit-action.outputs.changes_detected == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.VERSION }}
-          name: Release ${{ steps.version.outputs.VERSION }}
-          draft: false
-          prerelease: false
-          files: ${{ env.FEED_NAME }}.zip
-          fail_on_unmatched_files: true
+      - name: Publish GTFS release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          ARCHIVE: ${{ steps.zip.outputs.archive }}
+        run: |
+          gh release create "$VERSION" "$ARCHIVE" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Release $VERSION" --notes "" --latest
