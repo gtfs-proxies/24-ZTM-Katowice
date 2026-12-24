@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Builds the feed with gtfs-feed-builder and publishes it.
+  # Builds the feed with gtfs-feed-builder and publishes it, then adds the experimental feed.
   download:
     permissions:
       # Required to publish GitHub releases and their version tags.
@@ -76,8 +76,8 @@ jobs:
       - name: Install gtfs-feed-builder
         env:
           # Update both together; the checksum is published next to the binary.
-          BUILDER_VERSION: v0.1.0
-          BUILDER_SHA256: "67a8865c79d7c0c1e9876b3303b7bdd2f926863d9947137c7de3ce58abadc70f"
+          BUILDER_VERSION: v0.2.0
+          BUILDER_SHA256: "868d306c897380af4db1a296d70b9877f3074ba9e5582069515b848330e1f4ef"
         run: |
           BUILDER="/tmp/$FEED_NAME/gtfs-feed-builder"
           curl --fail --silent --show-error --location --retry 3 --max-time 120 \
@@ -99,6 +99,7 @@ jobs:
             --report "$REPORT" "/tmp/$FEED_NAME/original/"*.zip
           unzip -tq "$ARCHIVE"
           jq -r '.warnings[] | "::warning::\(.)"' "$REPORT"
+          echo "directory=$RELEASE_DIR" >> "$GITHUB_OUTPUT"
           echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
 
       - name: Save the build report
@@ -127,3 +128,62 @@ jobs:
           printf '### Release %s compared with the ZTM archives\n\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
           python3 compare-feeds.py "/tmp/$FEED_NAME/original" published="$ARCHIVE" |
             tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The feed is published by now. If a step below fails, only the experimental file is
+      # missing from the release.
+      - name: Download OpenStreetMap
+        id: osm
+        run: |
+          EXTRACT="/tmp/$FEED_NAME/slaskie.osm.pbf"
+          # "latest" redirects to a dated file, which has a checksum of its own.
+          URL=$(curl --fail --silent --show-error --location --retry 3 --max-time 600 \
+            --output "$EXTRACT" --write-out '%{url_effective}' \
+            https://download.geofabrik.de/europe/poland/slaskie-latest.osm.pbf)
+          MD5=$(curl --fail --silent --show-error --location --retry 3 --max-time 60 "$URL.md5")
+          echo "${MD5%% *}  $EXTRACT" | md5sum --check
+          echo "extract=$EXTRACT" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$URL")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the experimental feed
+        id: build-experimental
+        timeout-minutes: 15
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          RELEASE_DIR: ${{ steps.build.outputs.directory }}
+          EXTRACT: ${{ steps.osm.outputs.extract }}
+        run: |
+          ARCHIVE="$RELEASE_DIR/$FEED_NAME-osm-experimental.zip"
+          REPORT="/tmp/$FEED_NAME/report-osm-experimental.json"
+          # The same options as for the normal feed, and --osm.
+          "/tmp/$FEED_NAME/gtfs-feed-builder" --config feed.toml --output "$ARCHIVE" \
+            --feed-version "$VERSION" --keep-past-days 7 --require-days 7 \
+            --report "$REPORT" --osm "$EXTRACT" "/tmp/$FEED_NAME/original/"*.zip
+          unzip -tq "$ARCHIVE"
+          jq '.osm' "$REPORT"
+          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
+
+      - name: Save the experimental build report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-report-osm-experimental
+          path: /tmp/${{ env.FEED_NAME }}/report-osm-experimental.json
+
+      # Unlike the normal feed, this one is not published if it differs from the archives.
+      - name: Compare the experimental feed with the ZTM archives
+        env:
+          EXTRACT_NAME: ${{ steps.osm.outputs.name }}
+          ARCHIVE: ${{ steps.build-experimental.outputs.archive }}
+        shell: bash # with pipefail, so that tee does not hide a failure
+        run: |
+          printf '\n### Experimental feed with shapes from %s\n\n' "$EXTRACT_NAME" >> "$GITHUB_STEP_SUMMARY"
+          python3 compare-feeds.py "/tmp/$FEED_NAME/original" experimental="$ARCHIVE" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Add the experimental feed to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          ARCHIVE: ${{ steps.build-experimental.outputs.archive }}
+        run: |
+          gh release upload "$VERSION" "$ARCHIVE#Experimental: shapes follow OpenStreetMap" \
+            --repo "$GITHUB_REPOSITORY"
