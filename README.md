@@ -8,13 +8,27 @@ or browse [versioned releases](https://github.com/gtfs-proxies/24-ZTM-Katowice/r
 Raw `feed/` files are no longer tracked on `main`; use the release asset, not
 the repository source archive. Older commits, tags, and release assets are unchanged.
 
+### Experimental feed with shapes from OpenStreetMap
+
+[24-ZTM-Katowice-osm-experimental.zip](https://github.com/gtfs-proxies/24-ZTM-Katowice/releases/latest/download/24-ZTM-Katowice-osm-experimental.zip)
+has the same trips, times and stops as the normal feed, but its shapes follow the roads and
+tram tracks of [OpenStreetMap](https://www.openstreetmap.org/copyright). ZTM's own shapes are
+often several metres beside the road.
+
+- It is an experiment: some shapes may take the wrong road, and it may change or disappear.
+- It is added to a release a few minutes after the normal feed, and is missing if it could
+  not be built. Then the link above does not work until the next release.
+- Its shapes are data from OpenStreetMap contributors under the
+  [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). The normal feed has no data from
+  OpenStreetMap.
+
 ## Pipeline
 
 `.github/workflows/download-feeds.yml` runs on pushes to `main` and daily at
 23:36 UTC. ZTM publishes a daily batch of archives that each cover a few days and
 reuse service IDs, so they must not be merged by `service_id`.
 
-The `download` job builds and publishes the feed:
+The `download` job builds and publishes the feeds:
 
 1. Calculate the next `YEAR.NUMBER` version from remote tag names and restore the
    source archives of the last seven days from the Actions cache.
@@ -28,6 +42,11 @@ The `download` job builds and publishes the feed:
    are shown on the run, and the full report is the `build-report` artifact.
 4. Publish the ZIP with a version tag pointing to the source commit used for the
    build. The workflow does not commit generated data or use Git LFS.
+5. Check the published feed, as described below.
+6. Download today's OpenStreetMap extract of the Silesian Voivodeship from
+   [Geofabrik](https://download.geofabrik.de/europe/poland/slaskie.html), build the feed again
+   with `--osm`, and add it to the release as `24-ZTM-Katowice-osm-experimental.zip`. The full
+   report is the `build-report-osm-experimental` artifact.
 
 The builder is pinned by version and checksum in the workflow. To update it, change both.
 
@@ -35,7 +54,8 @@ The builder is pinned by version and checksum in the workflow. To update it, cha
 
 After publishing, `compare-feeds.py` writes a table to the run summary that counts
 missing and wrong trips per day, with the ZTM archives as the only reference. The run
-fails if the published feed differs from them, but the release stays. To check a feed
+fails if the published feed differs from them, but the release stays. The experimental feed
+gets the same check before it is added, and is left out if it differs. To check a feed
 locally, or several at once, e.g. from two builder versions:
 
 ```sh
