@@ -12,6 +12,11 @@
   them; check callers and document any intentional compatibility break.
 
 ## Data invariants
+- The published feed is built by `gtfs-feed-builder`; fix merge problems there, and keep
+  rules that only apply to ZTM in `feed.toml`. The Python pipeline only runs in the
+  `old-pipeline` job for comparison. The invariants below are about that pipeline.
+- `compare-feeds.py` must stay independent of both pipelines and take the ZTM archives
+  as its only reference.
 - Merge inputs are highest priority first: newest downloads, then cached master.
   A winning trip owns its complete stop-time/frequency group; a winning shape
   owns its complete point sequence. Do not resurrect stale trailing rows.
