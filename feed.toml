@@ -1,0 +1,46 @@
+# Rules for building the ZTM Katowice feed with gtfs-feed-builder. Its README explains every
+# option: https://github.com/gtfs-proxies/gtfs-feed-builder
+
+[feed_info]
+publisher_name = "GTFS Proxies (ZTM Katowice)"
+publisher_url = "https://github.com/gtfs-proxies"
+lang = "pl"
+contact_url = "https://github.com/gtfs-proxies/24-ZTM-Katowice"
+
+[[attribution]]
+organization_name = "GZM ZTM"
+url = "https://otwartedane.metropoliagzm.pl"
+producer = true
+operator = true
+authority = true
+
+[[attribution]]
+organization_name = "GTFS Proxies"
+url = "https://github.com/gtfs-proxies"
+
+# Fare zone borders and depot points where passengers cannot board.
+[[drop_stops]]
+code_prefix = "GR"
+name_prefix = "granica"
+
+[[drop_stops]]
+name_contains = "[tech]"
+
+[drop_columns]
+"stop_times.txt" = ["timepoint"]
+
+# Keys of ZTM's own tables. Tables with a trip_id follow their trip and need no key.
+[tables]
+"communities_ext.txt" = ["community_id"]
+"contracts_ext.txt" = ["contract_id"]
+"operators_ext.txt" = ["operator_id"]
+"routes_ext.txt" = ["route_id"]
+"service_ext.txt" = ["service_id"]
+"stops_attributes_ext.txt" = ["stop_type_id"]
+"stops_ext.txt" = ["stop_id"]
+"stop_vehicle_type_ext.txt" = ["stop_vehicle_type_id"]
+"vehicles_ext.txt" = ["vehicle_class_id"]
+
+[shapes]
+tolerance_m = 0.64
+source_distance_unit_m = 1000 # kilometres, rounded to 0.1
