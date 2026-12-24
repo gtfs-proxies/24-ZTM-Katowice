@@ -14,7 +14,7 @@ the repository source archive. Older commits, tags, and release assets are uncha
 23:36 UTC. ZTM publishes a daily batch of archives that each cover a few days and
 reuse service IDs, so they must not be merged by `service_id`.
 
-The `download` job publishes the feed:
+The `download` job builds and publishes the feed:
 
 1. Calculate the next `YEAR.NUMBER` version from remote tag names and restore the
    source archives of the last seven days from the Actions cache.
@@ -31,46 +31,31 @@ The `download` job publishes the feed:
 
 The builder is pinned by version and checksum in the workflow. To update it, change both.
 
-### Comparison with the old pipeline
+### Check of the published feed
 
-After publishing, the `old-pipeline` job runs the previous pipeline on the same
-archives. Its feed is never published; it is kept for 14 days as the
-`old-pipeline-feed` artifact. `compare-feeds.py` then writes a table to the run summary
-that counts missing and wrong trips per day in both feeds, with the ZTM archives as the
-reference. The job fails if the **published** feed differs from the archives. Errors in
-the old feed are expected. To compare two feeds locally:
+After publishing, `compare-feeds.py` writes a table to the run summary that counts
+missing and wrong trips per day, with the ZTM archives as the only reference. The run
+fails if the published feed differs from them, but the release stays. To check a feed
+locally, or several at once, e.g. from two builder versions:
 
 ```sh
-python3 compare-feeds.py original/ published=24-ZTM-Katowice.zip old=old.zip
+python3 compare-feeds.py original/ published=24-ZTM-Katowice.zip other=other.zip
 ```
 
-The old pipeline works as follows:
+### The previous pipeline
 
-1. `merge-incremental.sh` passes newest archives first and the previous master last
-   to `gtfsmerge.py`. The merger prunes expired-only services and unused shapes while
-   writing a temporary archive, then replaces `/tmp/$FEED_NAME/output.zip` on success.
-2. Cache the merged master; run `gtfstidy` into `tidied.zip`; extract into `feed/`.
-   The merged calendar has several rows for a reused service ID, and `gtfstidy` keeps
-   only one of them. This is why whole days are missing.
-3. Clean whitespace, normalize routes, clear detected overlapping blocks, round
-   geometry/distances, and derive service dates. Generate feed metadata and package
-   `feed/`.
-
-Trip timelines and shapes are replaced as whole groups by priority. Retention
-therefore does **not** guarantee every retained trip is recent.
-`prune-old-services.py` is a standalone legacy directory pruner, not a pipeline
-step; running it after merging would duplicate retention work.
-
-To retire the old pipeline, remove the `old-pipeline` job and the scripts that only it
-uses.
+Until 24 December 2026 the feed was built with `gtfsmerge.py`, `gtfstidy` and several
+clean-up scripts. They merged by `service_id` and lost whole days, so they were removed.
+They are still in the Git history, e.g. in commit `67a9481`. `prune-old-services.py` is
+older and was not part of that pipeline. It removes expired services from an unpacked
+`feed/` directory; no workflow uses it.
 
 ## Development
 
 Use Linux, Python 3.14, Bash, and Git for the offline tests. The workflow
-additionally needs curl, jq, wget, zip/unzip, Go, `gtfstidy`, and the
-GitHub CLI (`gh`, preinstalled on the GitHub-hosted runner). The workflow records
-its current install commands. `home-pl.pem` is the CA bundle used for upstream
-HTTPS requests.
+additionally needs curl, jq, wget, unzip, and the GitHub CLI (`gh`), which are
+preinstalled on the GitHub-hosted runner. `home-pl.pem` is the CA bundle used for
+upstream HTTPS requests.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 TMPDIR=/tmp python3 -B -m unittest discover -s tests -v
@@ -78,11 +63,8 @@ for script in *.sh; do bash -n "$script" || exit; done
 git diff --check
 ```
 
-Tests are offline and use temporary synthetic feeds. Run processing scripts only
-in a disposable checkout/feed directory: they rewrite files relative to the
-current directory. Set `FEED_NAME=24-ZTM-Katowice` for pipeline shell scripts.
-CSV rewrites stage files under `/tmp/$FEED_NAME/` (default `24-ZTM-Katowice`);
-the staging directory must share a filesystem with the source for replacement.
+Tests are offline and use temporary synthetic feeds. Set `FEED_NAME=24-ZTM-Katowice`
+for `download.sh`.
 
 `.github/workflows/tests.yml` runs these checks on pull requests and code changes
 on `main`, using Python 3.14 only. It has read-only permissions, skips LFS

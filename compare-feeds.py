@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare built feeds with the ZTM archives they came from, day by day.
 
-    compare-feeds.py /tmp/24-ZTM-Katowice/original published=new.zip old=old.zip
+    compare-feeds.py /tmp/24-ZTM-Katowice/original published=new.zip [other=other.zip ...]
 
 For every date, the newest archive with service on it says which trips are right. Trips are
 compared by route number and type, stops and times, not by ID, so that renaming a trip or a
@@ -22,7 +22,7 @@ import zipfile
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 CONFIG = Path(__file__).with_name("feed.toml")
-# No-break space, zero-width characters and byte order marks, which both pipelines remove.
+# No-break space, zero-width characters and byte order marks, which gtfs-feed-builder removes.
 INVISIBLE = dict.fromkeys(map(ord, "\u00a0\u200b\u200c\u200d\ufeff"))
 
 
@@ -90,7 +90,7 @@ def route_names(archive):
     for row in rows(archive, "routes.txt"):
         number, name = ((row.get(column) or "").translate(INVISIBLE).strip()
                         for column in ("route_short_name", "route_long_name"))
-        # Both pipelines change the case of long names.
+        # gtfs-feed-builder changes the case of long names.
         names[row["route_id"]] = number or name.lower(), row["route_type"]
     return names
 

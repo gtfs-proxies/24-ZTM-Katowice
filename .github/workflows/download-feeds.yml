@@ -23,10 +23,6 @@ jobs:
       # Required to publish GitHub releases and their version tags.
       contents: write
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.VERSION }}
-      seconds: ${{ steps.build.outputs.seconds }}
-      archives-key: ${{ steps.cache-feed-restore.outputs.cache-primary-key }}
 
     steps:
       - uses: actions/checkout@v4
@@ -98,11 +94,9 @@ jobs:
           RELEASE_DIR=$(mktemp -d "/tmp/$FEED_NAME/release.XXXXXX")
           ARCHIVE="$RELEASE_DIR/$FEED_NAME.zip"
           REPORT="/tmp/$FEED_NAME/report.json"
-          STARTED=$(date +%s)
           "/tmp/$FEED_NAME/gtfs-feed-builder" --config feed.toml --output "$ARCHIVE" \
             --feed-version "$VERSION" --keep-past-days 7 --require-days 7 \
             --report "$REPORT" "/tmp/$FEED_NAME/original/"*.zip
-          echo "seconds=$(($(date +%s) - STARTED))" >> "$GITHUB_OUTPUT"
           unzip -tq "$ARCHIVE"
           jq -r '.warnings[] | "::warning::\(.)"' "$REPORT"
           echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
@@ -123,137 +117,13 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Release $VERSION" --notes "" --latest
 
-  # Runs the pipeline that gtfs-feed-builder replaced on the same archives, to compare the
-  # results. Its feed is only kept as an artifact and never published.
-  old-pipeline:
-    needs: download
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          lfs: false
-
-      - name: Restore the archives of the published feed
-        uses: actions/cache/restore@v5
-        with:
-          path: /tmp/${{ env.FEED_NAME }}/original/
-          key: ${{ needs.download.outputs.archives-key }}
-          fail-on-cache-miss: true
-
-      - name: Restore cached master GTFS
-        id: cache-master-restore
-        uses: actions/cache/restore@v5
-        with:
-          path: /tmp/${{ env.FEED_NAME }}/output.zip
-          key: master-${{ needs.download.outputs.version }}-${{ github.run_number }}
-          restore-keys: |
-            master-${{ needs.download.outputs.version }}-
-            master-
-
-      - name: Set up Go
-        uses: actions/setup-go@v4
-        with:
-          go-version: "1.20"
-
-      - name: Install gtfstidy
-        id: install-gtfstidy
-        run: go install github.com/patrickbr/gtfstidy@latest
-
-      - name: Merge GTFS feeds and prune expired services (keep last 7 days)
-        id: merge-feeds
-        run: |
-          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
-          bash merge-incremental.sh
-
-      - name: Save master GTFS
-        id: cache-master-save
-        uses: actions/cache/save@v5
-        with:
-          path: /tmp/${{ env.FEED_NAME }}/output.zip
-          key: master-${{ needs.download.outputs.version }}-${{ github.run_number }}
-
-      - name: Run gtfstidy
-        id: run-gtfstidy
-        run: gtfstidy -WSCRmTcsODI --keep-service-ids --remeasure-stop-times -o /tmp/${{ env.FEED_NAME }}/tidied.zip /tmp/${{ env.FEED_NAME }}/output.zip
-
-      - name: Unzip GTFS feeds
-        run: |
-          if [[ -e feed || -L feed ]]; then
-            echo "::error::Expected a clean checkout without a feed directory"
-            exit 1
-          fi
-          bash unzip.sh
-
-      - name: Clean feed
-        run: python3 clean-feed.py
-
-      - name: Fix routes
-        run: python3 fix-routes.py
-
-      - name: Fix overlapping blocks
-        run: python3 fix-blocks.py
-
-      - name: Round shape distances
-        run: python3 round-shapes.py
-
-      - name: Extract feed dates
-        id: feed-dates
-        run: python3 extract-feed-dates.py >> "$GITHUB_OUTPUT"
-
-      - name: Generate feed_info.txt
-        run: |
-          cat > feed/feed_info.txt << 'EOF'
-          feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version,feed_contact_url
-          GTFS Proxies (ZTM Katowice),https://github.com/gtfs-proxies,pl,${{ steps.feed-dates.outputs.START_DATE }},${{ steps.feed-dates.outputs.END_DATE }},${{ needs.download.outputs.version }},https://github.com/gtfs-proxies/24-ZTM-Katowice
-          EOF
-
-      - name: Generate attribution.txt
-        run: |
-          cat > feed/attribution.txt << 'EOF'
-          organization_name,attribution_url,is_producer,is_operator,is_authority
-          GZM ZTM,https://otwartedane.metropoliagzm.pl,1,1,1
-          GTFS Proxies,https://github.com/gtfs-proxies,0,0,0
-          EOF
-
-      - name: Zip GTFS feeds
-        id: zip
-        run: |
-          RELEASE_DIR=$(mktemp -d "/tmp/$FEED_NAME/release.XXXXXX")
-          ARCHIVE="$RELEASE_DIR/$FEED_NAME.zip"
-          zip -oj9 "$ARCHIVE" feed/*
-          unzip -tq "$ARCHIVE"
-          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
-          echo "seconds=$(($(date +%s) - STARTED))" >> "$GITHUB_OUTPUT"
-
-      - name: Keep the old pipeline's feed
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: old-pipeline-feed
-          path: ${{ steps.zip.outputs.archive }}
-          retention-days: 14
-
-      - name: Compare both feeds with the ZTM archives
+      # Fails if the published feed differs from the archives.
+      - name: Compare the published feed with the ZTM archives
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.download.outputs.version }}
-          OLD_FEED: ${{ steps.zip.outputs.archive }}
-          NEW_SECONDS: ${{ needs.download.outputs.seconds }}
-          OLD_SECONDS: ${{ steps.zip.outputs.seconds }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          ARCHIVE: ${{ steps.build.outputs.archive }}
         shell: bash # with pipefail, so that tee does not hide a failure
         run: |
-          PUBLISHED=$(mktemp -d "/tmp/$FEED_NAME/published.XXXXXX")
-          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" \
-            --pattern "$FEED_NAME.zip" --dir "$PUBLISHED"
-          {
-            echo "### Release $VERSION compared with the old pipeline"
-            echo "Build time: published $NEW_SECONDS s, old $OLD_SECONDS s"
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
-          # Fails if the published feed differs from the archives. The old one is known to.
-          python3 compare-feeds.py "/tmp/$FEED_NAME/original" \
-            published="$PUBLISHED/$FEED_NAME.zip" old="$OLD_FEED" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '### Release %s compared with the ZTM archives\n\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          python3 compare-feeds.py "/tmp/$FEED_NAME/original" published="$ARCHIVE" |
+            tee -a "$GITHUB_STEP_SUMMARY"
