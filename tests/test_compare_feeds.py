@@ -79,6 +79,14 @@ class CompareFeedsTests(unittest.TestCase):
         status, _ = self.compare(("published", wrong), ("old", right))
         self.assertEqual(status, 1)
 
+    def test_a_lost_copy_of_a_trip_is_missing(self):
+        self.write("original/schedule_1.zip", {"4": (MONDAY, MONDAY)},
+                   {"4_1": ("4", 6, "AB"), "4_2": ("4", 6, "AB")})
+        feed = self.write("feed.zip", {"4": (MONDAY, MONDAY)}, {"4_1": ("4", 6, "AB")})
+        status, output = self.compare(("published", feed))
+        self.assertEqual(status, 1)
+        self.assertIn("| 2026-12-28 Mon | 2 | 1 | 0 |", output)
+
     def test_dates_that_no_archive_has_are_wrong(self):
         self.write("original/schedule_1.zip", {"4": (MONDAY, MONDAY)}, {"4_1": ("4", 6, "AB")})
         feed = self.write("feed.zip", {"4": (MONDAY, TUESDAY)}, {"4_1": ("4", 6, "AB")})

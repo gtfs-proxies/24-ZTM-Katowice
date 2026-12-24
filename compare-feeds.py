@@ -154,8 +154,8 @@ def main():
         numbers = [sum(right.values())]
         for index, result in enumerate(results):
             found = result.get(day, Counter())
-            # Wrong trips belong to another date, or run twice.
-            missing, wrong = len(right.keys() - found.keys()), sum((found - right).values())
+            # Wrong trips belong to another date, or run more often than in the archive.
+            missing, wrong = sum((right - found).values()), sum((found - right).values())
             numbers += [missing, wrong]
             good_days[index] += not missing and not wrong
         totals = [total + number for total, number in zip(totals, numbers)]
