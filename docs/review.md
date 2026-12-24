@@ -4,6 +4,10 @@ Scope: processing scripts, regression tests, and publishing workflow, based on
 `0d84670` and Actions run [868](https://github.com/gtfs-proxies/24-ZTM-Katowice/actions/runs/41313365341).
 This is a code/operational review, not an independent validation of the release ZIP.
 
+**Update, 2026-12-24:** `gtfs-feed-builder` now builds the feed, and the previous pipeline was
+removed. The findings about `unzip.sh`, `fix-blocks.py`, `gtfsmerge.py`, `gtfstidy` and the
+cached master no longer apply.
+
 ## Prioritized follow-ups
 
 | Priority | Finding | Recommended change / verification |

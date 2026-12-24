@@ -13,22 +13,13 @@
 
 ## Data invariants
 - The published feed is built by `gtfs-feed-builder`; fix merge problems there, and keep
-  rules that only apply to ZTM in `feed.toml`. The Python pipeline only runs in the
-  `old-pipeline` job for comparison. The invariants below are about that pipeline.
-- `compare-feeds.py` must stay independent of both pipelines and take the ZTM archives
+  rules that only apply to ZTM in `feed.toml`.
+- `compare-feeds.py` must stay independent of the builder and take the ZTM archives
   as its only reference.
-- Merge inputs are highest priority first: newest downloads, then cached master.
-  A winning trip owns its complete stop-time/frequency group; a winning shape
-  owns its complete point sequence. Do not resurrect stale trailing rows.
-- Preserve distinct calendar ranges for reused service IDs. Source archives are
-  not interchangeable full snapshots. Seven-day retention is conservative, not
-  a strict trip-age bound. Preserve the all-trips pruning safeguard.
-- Keep CSV headers, quoting, UTF-8 BOM, precision rules, and extension tables
-  compatible. Use `csv_transform.rewrite_csv` for row-wise rewrites; failed
-  transformations must leave the source intact. Stream large tables.
-- Use `/tmp/$FEED_NAME/` for pipeline intermediates. CSV replacement requires
-  this location and the checkout to be on the same filesystem; otherwise it
-  fails safely. No additional Python dependencies are needed for tests.
+- Source archives are not interchangeable full snapshots: each covers a few dates and
+  reuses service IDs for other trips. Never merge them by `service_id`.
+- Use `/tmp/$FEED_NAME/` for pipeline intermediates. No additional Python
+  dependencies are needed for tests.
 - Keep download/cache behavior deterministic. Pin and document new dependencies.
 
 ## Verification
@@ -42,5 +33,5 @@ git diff --check
 
 Tests use synthetic feeds and temporary directories, not the live `feed/`.
 Set `TMPDIR` to an existing writable directory under `/tmp` if needed. Add
-regression tests for changed merge/CSV behavior. Unit tests are not a full GTFS
+regression tests for changed behavior. Unit tests are not a full GTFS
 validation; publishing changes also need a reviewed Actions run and release ZIP.
