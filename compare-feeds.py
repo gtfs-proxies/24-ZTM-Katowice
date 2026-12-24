@@ -4,7 +4,8 @@
     compare-feeds.py /tmp/24-ZTM-Katowice/original published=new.zip old=old.zip
 
 For every date, the newest archive with service on it says which trips are right. Trips are
-compared by route, stops and times, not by ID, so that renaming a trip is not a difference.
+compared by route number and type, stops and times, not by ID, so that renaming a trip or a
+route is not a difference.
 Prints a Markdown table. Fails if the first feed, the published one, differs from the archives.
 """
 
@@ -21,6 +22,8 @@ import zipfile
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 CONFIG = Path(__file__).with_name("feed.toml")
+# No-break space, zero-width characters and byte order marks, which both pipelines remove.
+INVISIBLE = dict.fromkeys(map(ord, "\u00a0\u200b\u200c\u200d\ufeff"))
 
 
 def rows(archive, name):
@@ -81,13 +84,25 @@ def dropped_stops(paths, rules):
     return {stop for stop, dropped in stops.items() if dropped}
 
 
+def route_names(archive):
+    """The number and type of each route, or its long name and type if it has no number."""
+    names = {}
+    for row in rows(archive, "routes.txt"):
+        number, name = ((row.get(column) or "").translate(INVISIBLE).strip()
+                        for column in ("route_short_name", "route_long_name"))
+        # Both pipelines change the case of long names.
+        names[row["route_id"]] = number or name.lower(), row["route_type"]
+    return names
+
+
 def journeys(job):
     """For every wanted date, how often each journey runs."""
     path, wanted, dropped = job
     with zipfile.ZipFile(path) as archive:
         services = {service: days & wanted for service, days in service_dates(archive).items()}
+        routes = route_names(archive)
         trips = {
-            row["trip_id"]: (row["route_id"], services[row["service_id"]])
+            row["trip_id"]: (routes.get(row["route_id"]), services[row["service_id"]])
             for row in rows(archive, "trips.txt") if services.get(row["service_id"])
         }
         calls = defaultdict(list)

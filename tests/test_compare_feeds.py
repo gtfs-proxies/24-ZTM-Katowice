@@ -19,18 +19,19 @@ class CompareFeedsTests(unittest.TestCase):
         self.root = Path(temporary.name)
         (self.root / "original").mkdir()
 
-    def write(self, name, services, trips):
+    def write(self, name, services, trips, route="R,T6,,0"):
         """services: {id: (first date, last date)}; trips: {id: (service, hour, stops)}"""
         calendar = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
         calendar += "".join(f"{s},1,1,1,1,1,1,1,{a},{b}\n" for s, (a, b) in services.items())
         rows = "route_id,service_id,trip_id\n" + "".join(
-            f"R,{service},{trip}\n" for trip, (service, _, _) in trips.items())
+            f"{route.partition(',')[0]},{service},{trip}\n" for trip, (service, _, _) in trips.items())
         times = "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" + "".join(
             f"{trip},{hour}:0{MINUTES[stop]}:00,{hour}:0{MINUTES[stop]}:00,{stop},{i}\n"
             for trip, (_, hour, stops) in trips.items() for i, stop in enumerate(stops))
+        routes = f"route_id,route_short_name,route_long_name,route_type\n{route}\n"
         path = self.root / name
         with zipfile.ZipFile(path, "w") as archive:
-            for table, text in (("calendar.txt", calendar), ("trips.txt", rows),
+            for table, text in (("calendar.txt", calendar), ("trips.txt", rows), ("routes.txt", routes),
                                 ("stop_times.txt", times), ("stops.txt", STOPS)):
                 archive.writestr(table, "\ufeff" + text)
         return path
@@ -86,6 +87,19 @@ class CompareFeedsTests(unittest.TestCase):
         status, output = self.compare(("published", feed))
         self.assertEqual(status, 1)
         self.assertIn("| 2026-12-28 Mon | 2 | 1 | 0 |", output)
+
+    def test_routes_are_compared_by_number_and_type(self):
+        for source, built, status in (
+                ("R,T6,,0", "R~2,T6,Alfa - Beta,0", 0),
+                ("R,T6,,0", "R,T7,,0", 1),
+                ("R,T6,,0", "R,T6,,3", 1),
+                ("R,,ALFA - BETA\u00a0,0", "R~2,,Alfa - Beta,0", 0),
+                ("R,,ALFA - BETA,0", "R,,Alfa - Gamma,0", 1)):
+            with self.subTest(source=source, built=built):
+                trips = {"4": (MONDAY, MONDAY)}, {"4_1": ("4", 6, "AB")}
+                self.write("original/schedule_1.zip", *trips, source)
+                feed = self.write("feed.zip", *trips, built)
+                self.assertEqual(self.compare(("published", feed))[0], status)
 
     def test_dates_that_no_archive_has_are_wrong(self):
         self.write("original/schedule_1.zip", {"4": (MONDAY, MONDAY)}, {"4_1": ("4", 6, "AB")})
