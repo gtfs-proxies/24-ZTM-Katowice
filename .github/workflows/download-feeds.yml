@@ -26,6 +26,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.VERSION }}
       seconds: ${{ steps.build.outputs.seconds }}
+      archives-key: ${{ steps.cache-feed-restore.outputs.cache-primary-key }}
 
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +45,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: /tmp/${{ env.FEED_NAME }}/original/
-          key: feed-${{ steps.version.outputs.VERSION }}-${{ github.run_number }}
+          # A saved cache never changes, so a rerun that downloads newer archives needs its own.
+          key: feed-${{ steps.version.outputs.VERSION }}-${{ github.run_number }}-${{ github.run_attempt }}
           restore-keys: |
             feed-${{ steps.version.outputs.VERSION }}-
             feed-
@@ -73,7 +75,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: /tmp/${{ env.FEED_NAME }}/original/
-          key: feed-${{ steps.version.outputs.VERSION }}-${{ github.run_number }}
+          key: ${{ steps.cache-feed-restore.outputs.cache-primary-key }}
 
       - name: Install gtfs-feed-builder
         env:
@@ -140,7 +142,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: /tmp/${{ env.FEED_NAME }}/original/
-          key: feed-${{ needs.download.outputs.version }}-${{ github.run_number }}
+          key: ${{ needs.download.outputs.archives-key }}
           fail-on-cache-miss: true
 
       - name: Restore cached master GTFS
