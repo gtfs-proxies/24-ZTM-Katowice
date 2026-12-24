@@ -79,7 +79,7 @@ jobs:
         env:
           # Update both together; the checksum is published next to the binary.
           BUILDER_VERSION: v0.1.0
-          BUILDER_SHA256: "0000000000000000000000000000000000000000000000000000000000000000"
+          BUILDER_SHA256: "67a8865c79d7c0c1e9876b3303b7bdd2f926863d9947137c7de3ce58abadc70f"
         run: |
           BUILDER="/tmp/$FEED_NAME/gtfs-feed-builder"
           curl --fail --silent --show-error --location --retry 3 --max-time 120 \
