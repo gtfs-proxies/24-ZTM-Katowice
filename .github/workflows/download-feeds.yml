@@ -133,13 +133,16 @@ jobs:
       # missing from the release.
       - name: Download OpenStreetMap
         id: osm
+        timeout-minutes: 15
         run: |
           EXTRACT="/tmp/$FEED_NAME/slaskie.osm.pbf"
+          # Wait up to four minutes in total if the server refuses connections.
+          RETRY=(--retry 8 --retry-all-errors)
           # "latest" redirects to a dated file, which has a checksum of its own.
-          URL=$(curl --fail --silent --show-error --location --retry 3 --max-time 600 \
+          URL=$(curl --fail --silent --show-error --location "${RETRY[@]}" --max-time 600 \
             --output "$EXTRACT" --write-out '%{url_effective}' \
             https://download.geofabrik.de/europe/poland/slaskie-latest.osm.pbf)
-          MD5=$(curl --fail --silent --show-error --location --retry 3 --max-time 60 "$URL.md5")
+          MD5=$(curl --fail --silent --show-error --location "${RETRY[@]}" --max-time 60 "$URL.md5")
           echo "${MD5%% *}  $EXTRACT" | md5sum --check
           echo "extract=$EXTRACT" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$URL")" >> "$GITHUB_OUTPUT"
