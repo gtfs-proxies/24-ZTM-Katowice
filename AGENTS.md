@@ -4,8 +4,7 @@
 - This repository publishes the ZTM Katowice GTFS proxy. See `README.md` for the
   pipeline and known risks.
 - Fetch upstream before starting a branch. Do not commit directly to `main`.
-- Keep commits small and focused. Include this trailer in every commit:
-  `Co-authored-by: GPT-6.1 Sol (OpenCode) <noreply@openai.com>`.
+- Keep commits small and focused.
 - Do not push, merge, trigger publishing, or regenerate tracked `feed/` data
   unless explicitly requested. Preserve unrelated changes and local ZIP files.
 - Do not remove legacy entry points just because the workflow no longer uses
