@@ -25,8 +25,9 @@ often several metres beside the road.
 ## Pipeline
 
 `.github/workflows/download-feeds.yml` runs on pushes to `main` and daily at
-23:36 UTC. ZTM publishes a daily batch of archives that each cover a few days and
-reuse service IDs, so they must not be merged by `service_id`.
+10:17 UTC, when ZTM has finished uploading the archives of the day. GitHub usually starts
+scheduled runs some hours late. ZTM publishes a daily batch of archives that each cover a
+few days and reuse service IDs, so they must not be merged by `service_id`.
 
 The `fetch-1` job downloads the archives, and the `publish` job builds and publishes the feeds:
 

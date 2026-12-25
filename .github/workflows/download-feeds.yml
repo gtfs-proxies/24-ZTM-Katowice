@@ -6,8 +6,10 @@ on:
     branches:
       - "main"
   schedule:
+    # ZTM uploads the archives of a day one by one, sometimes until about 09:30 UTC.
+    # GitHub usually starts scheduled runs some hours late.
     # * is a special character in YAML so you have to quote this string
-    - cron: "36 23 * * *"
+    - cron: "17 10 * * *"
 
 env:
   FEED_NAME: "24-ZTM-Katowice"
