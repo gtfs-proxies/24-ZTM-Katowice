@@ -1,7 +1,8 @@
 #!/bin/bash
+set -euo pipefail
 
 #
-# get URL to download latest GTFS feed
+# get URLs of the newest GTFS archives, newest first; fails if there are none
 #
 
 # Extended dataset, GTFS feeds are exclusive e.g. for one day, can be user after merging.
@@ -12,15 +13,11 @@ DATASET_URL="https://otwartedane.metropoliagzm.pl/dataset/317435cc-0075-4d10-b8e
 
 # A daily batch has had up to 13 archives, each for other dates. Taking only the newest 10
 # would lose the first days, so the limit is well above that.
-RELEASE_URL=$(curl --connect-timeout 30 --cacert ./home-pl.pem -s $DATASET_URL      | \
-              jq ' ."@graph"[]."dcat:accessURL"."@id"'                              | \
-              grep -F 'schedule_'                                                   | \
-              sed -e 's/^"//' -e 's/"$//' -e 's/^\(.*\)\(schedule_.*\)$/\2 \1/'     | \
-              sort -r                                                               | \
-              head -30                                                              | \
-              sed -e 's/^\(.*\) \(http.*\)$/\2\1/')
-
-if [ -n "$RELEASE_URL" ]
-then
-    echo $RELEASE_URL
-fi
+curl --fail --silent --show-error --connect-timeout 30 --max-time 120 \
+    --retry 5 --retry-connrefused "$DATASET_URL" |
+    jq -er '
+        [."@graph"[]."dcat:accessURL"."@id" | strings
+         | select(test("/schedule_ztm_[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}_[^/[:space:]]*\\.zip$"))]
+        | unique | sort_by(split("/")[-1]) | reverse | .[:30]
+        | if length == 0 then error("No schedule archives in the ZTM dataset") else .[] end
+    '

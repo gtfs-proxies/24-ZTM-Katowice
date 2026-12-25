@@ -33,8 +33,10 @@ The `download` job builds and publishes the feeds:
 1. Calculate the next `YEAR.NUMBER` version from remote tag names and restore the
    source archives of the last seven days from the Actions cache.
 2. `get-release-url.sh` selects up to 30 schedule URLs from the extended GZM
-   dataset, which is more than a daily batch. `download.sh` downloads them into
-   `/tmp/$FEED_NAME/original/`. Archives dated more than seven days ago are removed.
+   dataset, which is more than a daily batch. `download.sh` downloads those that are not
+   cached yet into `/tmp/$FEED_NAME/original/`. Archives dated more than seven days ago are
+   skipped or removed. If the list or an archive cannot be downloaded after several
+   attempts, the run fails and nothing is published.
 3. Build `24-ZTM-Katowice.zip` with
    [gtfs-feed-builder](https://github.com/gtfs-proxies/gtfs-feed-builder) and the
    rules in `feed.toml`. The build fails, and nothing is published, if one of the next
@@ -72,18 +74,13 @@ removed expired services from an unpacked `feed/` directory, is there too; the b
 
 ## Known risks
 
-- `download.sh` does not stop if the list of archives or one of them cannot be downloaded,
-  and it writes directly into the input directory. The build rejects broken archives and
-  missing days, but if the cached archives still cover the next seven days, a feed without
-  the newest data is published and the run succeeds.
 - `download-feeds.yml` uses the checkout and cache actions by version tag, not by commit SHA.
 
 ## Development
 
 Use Linux, Python 3.14, Bash, and Git for the offline tests. The workflow
 additionally needs curl, jq, wget, unzip, and the GitHub CLI (`gh`), which are
-preinstalled on the GitHub-hosted runner. `home-pl.pem` is the CA bundle used for
-upstream HTTPS requests.
+preinstalled on the GitHub-hosted runner. The download tests need jq and unzip.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 TMPDIR=/tmp python3 -B -m unittest discover -s tests -v
