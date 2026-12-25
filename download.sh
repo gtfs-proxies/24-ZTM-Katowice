@@ -23,7 +23,7 @@ for url in $urls; do
         echo "Using cached $name"
         continue
     fi
-    wget --no-verbose --timeout=30 --tries=5 --waitretry=30 --retry-connrefused \
+    wget --no-verbose --timeout=30 --tries=3 --waitretry=30 --retry-connrefused \
         --retry-on-http-error=429,500,502,503,504 -O "$stage/$name" "$url"
     unzip -tq "$stage/$name"
     mv -f -- "$stage/$name" "$root/original/$name"

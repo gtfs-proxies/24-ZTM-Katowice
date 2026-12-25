@@ -25,18 +25,22 @@ often several metres beside the road.
 ## Pipeline
 
 `.github/workflows/download-feeds.yml` runs on pushes to `main` and daily at
-23:36 UTC. ZTM publishes a daily batch of archives that each cover a few days and
-reuse service IDs, so they must not be merged by `service_id`.
+10:17 UTC, when ZTM has finished uploading the archives of the day. GitHub usually starts
+scheduled runs some hours late. ZTM publishes a daily batch of archives that each cover a
+few days and reuse service IDs, so they must not be merged by `service_id`.
 
-The `download` job builds and publishes the feeds:
+The `fetch-1` job downloads the archives, and the `publish` job builds and publishes the feeds:
 
-1. Calculate the next `YEAR.NUMBER` version from remote tag names and restore the
-   source archives of the last seven days from the Actions cache.
-2. `get-release-url.sh` selects up to 30 schedule URLs from the extended GZM
+1. Restore the source archives of the last seven days from the Actions cache.
+   `get-release-url.sh` selects up to 30 schedule URLs from the extended GZM
    dataset, which is more than a daily batch. `download.sh` downloads those that are not
    cached yet into `/tmp/$FEED_NAME/original/`. Archives dated more than seven days ago are
-   skipped or removed. If the list or an archive cannot be downloaded after several
-   attempts, the run fails and nothing is published.
+   skipped or removed. The result is saved in the cache for the `publish` job.
+
+   ZTM's server does not answer some of GitHub's runners at all. If the list or an archive
+   cannot be downloaded, `fetch-2` to `fetch-5` try again one after another, each on a new
+   runner. If all five fail, the run fails and nothing is published.
+2. Calculate the next `YEAR.NUMBER` version from remote tag names.
 3. Build `24-ZTM-Katowice.zip` with
    [gtfs-feed-builder](https://github.com/gtfs-proxies/gtfs-feed-builder) and the
    rules in `feed.toml`. The build fails, and nothing is published, if one of the next
