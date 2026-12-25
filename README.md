@@ -66,9 +66,17 @@ python3 compare-feeds.py original/ published=24-ZTM-Katowice.zip other=other.zip
 
 Until 24 December 2026 the feed was built with `gtfsmerge.py`, `gtfstidy` and several
 clean-up scripts. They merged by `service_id` and lost whole days, so they were removed.
-They are still in the Git history, e.g. in commit `67a9481`. `prune-old-services.py` is
-older and was not part of that pipeline. It removes expired services from an unpacked
-`feed/` directory; no workflow uses it.
+They are still in the Git history, e.g. in commit `67a9481`. `prune-old-services.py`, which
+removed expired services from an unpacked `feed/` directory, is there too; the builder's
+`--keep-past-days` does this now.
+
+## Known risks
+
+- `download.sh` does not stop if the list of archives or one of them cannot be downloaded,
+  and it writes directly into the input directory. The build rejects broken archives and
+  missing days, but if the cached archives still cover the next seven days, a feed without
+  the newest data is published and the run succeeds.
+- `download-feeds.yml` uses the checkout and cache actions by version tag, not by commit SHA.
 
 ## Development
 
@@ -91,4 +99,4 @@ on `main`, using Python 3.14 only. It has read-only permissions, skips LFS
 downloads, and cannot publish feeds. Its checkout and Python setup actions are
 pinned to reviewed v6 revisions (Node 24); update their SHAs deliberately.
 
-See [agent guidance](AGENTS.md) and the [repository review](docs/review.md).
+See [agent guidance](AGENTS.md).

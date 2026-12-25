@@ -2,7 +2,7 @@
 
 ## Scope and safety
 - This repository publishes the ZTM Katowice GTFS proxy. See `README.md` for the
-  pipeline and `docs/review.md` for known risks and follow-up work.
+  pipeline and known risks.
 - Fetch upstream before starting a branch. Do not commit directly to `main`.
 - Keep commits small and focused. Include this trailer in every commit:
   `Co-authored-by: GPT-6.1 Sol (OpenCode) <noreply@openai.com>`.
