@@ -17,8 +17,106 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ZTM's server does not answer some of GitHub's runners at all. Every job gets a new runner
+  # with another address, so if one cannot download the archives, the next one tries.
+  fetch-1:
+    continue-on-error: true
+    permissions: &fetch-permissions
+      contents: read
+    runs-on: ubuntu-latest
+    outputs: &fetch-outputs
+      # Empty if the archives could not be downloaded.
+      cache-key: ${{ steps.saved.outputs.key }}
+    steps: &fetch-steps
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Restore cached feed
+        id: cache-feed-restore
+        uses: actions/cache/restore@v5
+        with:
+          path: /tmp/${{ env.FEED_NAME }}/original/
+          # A saved cache never changes, so a rerun that downloads newer archives needs its own.
+          key: feed-${{ github.run_number }}-${{ github.run_attempt }}
+          restore-keys: feed-
+
+      - name: Download GTFS feeds
+        run: bash download.sh
+
+      - name: List available input feeds
+        run: ls /tmp/${{ env.FEED_NAME }}/original
+
+      - name: Clean old feed files (older than 7 days)
+        run: |
+          CUTOFF_DATE=$(date -d '7 days ago' +'%Y.%m.%d')
+          cd /tmp/${{ env.FEED_NAME }}/original
+          shopt -s nullglob
+          for file in schedule_ztm_*.zip; do
+            FILE_DATE=$(echo "$file" | grep -oP '\d{4}\.\d{2}\.\d{2}' | head -1)
+            if [[ "$FILE_DATE" < "$CUTOFF_DATE" ]]; then
+              rm -v "$file"
+            fi
+          done
+
+      - name: Save feed
+        uses: actions/cache/save@v5
+        with:
+          path: /tmp/${{ env.FEED_NAME }}/original/
+          key: ${{ steps.cache-feed-restore.outputs.cache-primary-key }}
+
+      - name: Pass on the cache key
+        id: saved
+        env:
+          KEY: ${{ steps.cache-feed-restore.outputs.cache-primary-key }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+
+  fetch-2:
+    needs: [fetch-1]
+    if: >-
+      ${{ !cancelled() && !needs.fetch-1.outputs.cache-key }}
+    continue-on-error: true
+    permissions: *fetch-permissions
+    runs-on: ubuntu-latest
+    outputs: *fetch-outputs
+    steps: *fetch-steps
+
+  fetch-3:
+    needs: [fetch-1, fetch-2]
+    if: >-
+      ${{ !cancelled() && !needs.fetch-1.outputs.cache-key && !needs.fetch-2.outputs.cache-key }}
+    continue-on-error: true
+    permissions: *fetch-permissions
+    runs-on: ubuntu-latest
+    outputs: *fetch-outputs
+    steps: *fetch-steps
+
+  fetch-4:
+    needs: [fetch-1, fetch-2, fetch-3]
+    if: >-
+      ${{ !cancelled() && !needs.fetch-1.outputs.cache-key && !needs.fetch-2.outputs.cache-key && !needs.fetch-3.outputs.cache-key }}
+    continue-on-error: true
+    permissions: *fetch-permissions
+    runs-on: ubuntu-latest
+    outputs: *fetch-outputs
+    steps: *fetch-steps
+
+  # The last attempt. If it fails too, so does the run, and nothing is published.
+  fetch-5:
+    needs: [fetch-1, fetch-2, fetch-3, fetch-4]
+    if: >-
+      ${{ !cancelled() && !needs.fetch-1.outputs.cache-key && !needs.fetch-2.outputs.cache-key && !needs.fetch-3.outputs.cache-key && !needs.fetch-4.outputs.cache-key }}
+    permissions: *fetch-permissions
+    runs-on: ubuntu-latest
+    outputs: *fetch-outputs
+    steps: *fetch-steps
+
   # Builds the feed with gtfs-feed-builder and publishes it, then adds the experimental feed.
-  download:
+  publish:
+    needs: [fetch-1, fetch-2, fetch-3, fetch-4, fetch-5]
+    if: >-
+      ${{ !cancelled() && (needs.fetch-1.outputs.cache-key || needs.fetch-2.outputs.cache-key || needs.fetch-3.outputs.cache-key || needs.fetch-4.outputs.cache-key || needs.fetch-5.outputs.cache-key) }}
     permissions:
       # Required to publish GitHub releases and their version tags.
       contents: write
@@ -36,42 +134,13 @@ jobs:
           VERSION=$(bash get-next-version.sh)
           echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Restore cached feed
-        id: cache-feed-restore
+      - name: Restore the ZTM archives
         uses: actions/cache/restore@v5
         with:
           path: /tmp/${{ env.FEED_NAME }}/original/
-          # A saved cache never changes, so a rerun that downloads newer archives needs its own.
-          key: feed-${{ steps.version.outputs.VERSION }}-${{ github.run_number }}-${{ github.run_attempt }}
-          restore-keys: |
-            feed-${{ steps.version.outputs.VERSION }}-
-            feed-
-
-      - name: Download GTFS feeds
-        run: bash download.sh
-
-      - name: List available input feeds
-        id: list-feeds
-        run: ls /tmp/${{ env.FEED_NAME }}/original
-
-      - name: Clean old feed files (older than 7 days)
-        run: |
-          CUTOFF_DATE=$(date -d '7 days ago' +'%Y.%m.%d')
-          cd /tmp/${{ env.FEED_NAME }}/original
-          shopt -s nullglob
-          for file in schedule_ztm_*.zip; do
-            FILE_DATE=$(echo "$file" | grep -oP '\d{4}\.\d{2}\.\d{2}' | head -1)
-            if [[ "$FILE_DATE" < "$CUTOFF_DATE" ]]; then
-              rm -v "$file"
-            fi
-          done
-
-      - name: Save feed
-        id: cache-feed-save
-        uses: actions/cache/save@v5
-        with:
-          path: /tmp/${{ env.FEED_NAME }}/original/
-          key: ${{ steps.cache-feed-restore.outputs.cache-primary-key }}
+          key: >-
+            ${{ needs.fetch-1.outputs.cache-key || needs.fetch-2.outputs.cache-key || needs.fetch-3.outputs.cache-key || needs.fetch-4.outputs.cache-key || needs.fetch-5.outputs.cache-key }}
+          fail-on-cache-miss: true
 
       - name: Install gtfs-feed-builder
         env:
